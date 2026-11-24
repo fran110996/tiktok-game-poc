@@ -689,7 +689,9 @@
       $('#screen-btn').textContent = '📷 Add photo';
       $('#screen-btn').title = 'Take a photo of a screen or slide — every device in this session sees it';
       $('#device-btn').classList.add('hidden');
-      notice('Following this session from another device. Tap "📷 Add photo" to share a photo of a screen or slide — it shows on all devices. Choose a panel to read aloud and press ▶ once to enable sound.', 'info');
+      notice(PHOTO_BUTTONS
+        ? 'Following this session from another device. Tap "📷 Snap" to take photos of a screen or slide (each one is added at once), or "🖼 Gallery" to add saved images — they show on all devices. Choose a panel to read aloud and press ▶ once to enable sound.'
+        : 'Following this session from another device. Tap "📷 Add photo" to share a photo of a screen or slide — it shows on all devices. Choose a panel to read aloud and press ▶ once to enable sound.', 'info');
     } else {
       $('#resume-btn').style.display = '';
       notice('Page was reloaded — click "Resume audio capture" to continue listening.', 'info');
@@ -730,6 +732,57 @@
   let lastScreen = null; // { html } — also shown in the pop-out
   // Identifies photos taken on this page (no "new photo" notice for them)
   const DEVICE_ID = Math.random().toString(36).slice(2, 10);
+
+  // PHONES / TABLETS (no screen capture): two direct buttons instead of
+  // "Read screen" — 📷 Snap opens the camera inside the app and every tap
+  // adds the photo to the session at once; 🖼 Gallery picks saved images.
+  // Results appear in box 1 on every device (no pop-up on this one).
+  const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+    || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)); // iPadOS
+  const PHOTO_BUTTONS = IS_MOBILE || !ScreenReader.canCaptureScreen();
+  if (PHOTO_BUTTONS) {
+    $('#screen-btn').classList.add('hidden');
+    $('#snap-btn').classList.remove('hidden');
+    $('#gallery-btn').classList.remove('hidden');
+  }
+
+  async function sendPhoto(file) {
+    if (!state.session || !file) return;
+    try {
+      const blob = await ScreenReader.shrink(file);
+      const preview = await ScreenReader.preview(blob);
+      await ScreenReader.analyze(blob, {
+        context_id: state.session.settings?.context_id,
+        contact_id: state.session.settings?.contact_id || state.session.contact_id,
+        my_language: state.session.settings?.my_language,
+        document_ids: state.session.settings?.document_ids,
+        session_id: state.session.id,
+        device: DEVICE_ID,
+        preview,
+      });
+    } catch (err) {
+      toast(`Photo could not be added: ${err.message}`, 'error');
+    }
+  }
+
+  async function snap() {
+    if (!state.session) return;
+    const opened = ScreenReader.canUseCamera() && await ScreenReader.openCamera((blob) => {
+      sendPhoto(blob);
+    });
+    if (opened) return;
+    // Camera blocked or not available: use the phone's own camera/file picker
+    toast('Camera not available here — choose or take a photo instead.', 'error');
+    gallery();
+  }
+
+  async function gallery() {
+    if (!state.session) return;
+    const files = await ScreenReader.pickImages();
+    if (!files.length) return;
+    toast(`${files.length} photo${files.length === 1 ? '' : 's'} added — see box 1`);
+    files.slice(0, 10).forEach(f => sendPhoto(f));
+  }
 
   async function readScreen(win = window) {
     if (!state.session) return;
@@ -1122,6 +1175,8 @@
 
   $('#popout-btn').addEventListener('click', openPopout);
   $('#screen-btn').addEventListener('click', () => readScreen(window));
+  $('#snap-btn').addEventListener('click', () => snap());
+  $('#gallery-btn').addEventListener('click', () => gallery());
   $('#device-btn').addEventListener('click', showDeviceLink);
   // Phones/tablets have no always-on-top windows
   if (!('documentPictureInPicture' in window) && /Android|iPhone|iPad/i.test(navigator.userAgent)) $('#popout-btn').classList.add('hidden');

@@ -404,3 +404,16 @@ table.simple th { color: var(--muted); font-weight: 600; font-size: 0.78rem; tex
 .panel-foot .autoscroll input { width: auto; margin: 0; }
 .latest-btn { position: absolute; left: 50%; transform: translateX(-50%); bottom: 46px; z-index: 2; padding: 5px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; background: var(--accent); color: #0d0d1a; border: none; box-shadow: 0 2px 10px rgba(0,0,0,0.45); cursor: pointer; }
 .latest-btn[data-latest="2"], .latest-btn[data-latest="3"] { bottom: auto; top: 96px; }
+
+/* In-app camera (Snap): instant photos into the live session */
+.cam-overlay { position: fixed; inset: 0; z-index: 1000; background: #000; display: flex; flex-direction: column; }
+.cam-overlay video { flex: 1; width: 100%; min-height: 0; object-fit: contain; background: #000; }
+.cam-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.cam-flash.on { animation: cam-flash 0.35s ease-out; }
+@keyframes cam-flash { from { opacity: 0.85; } to { opacity: 0; } }
+.cam-hint { position: absolute; top: 12px; left: 12px; right: 12px; text-align: center; font-size: 0.8rem; color: #fff; background: rgba(0,0,0,0.5); padding: 6px 10px; border-radius: 8px; pointer-events: none; }
+.cam-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); background: rgba(0,0,0,0.85); }
+.cam-close { justify-self: start; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.4); padding: 8px 14px; border-radius: 999px; font-weight: 700; }
+.cam-shutter { width: 74px; height: 74px; border-radius: 50%; background: #fff; border: 6px solid rgba(255,255,255,0.35); background-clip: padding-box; cursor: pointer; padding: 0; }
+.cam-shutter:active { transform: scale(0.92); }
+.cam-count { justify-self: end; color: #7cf0a8; font-weight: 700; font-size: 0.85rem; }

@@ -54,6 +54,72 @@ const ScreenReader = (() => {
     });
   }
 
+  // Phones/tablets: choose one or more images from the gallery/files
+  function pickImages(doc = document) {
+    return new Promise((resolve) => {
+      const input = doc.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.multiple = true;
+      input.onchange = () => resolve([...(input.files || [])]);
+      input.click();
+    });
+  }
+
+  const canUseCamera = () => Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+
+  // Live camera inside the page: every tap on the shutter grabs a frame and
+  // calls onShot(blob) right away (no confirm step). Stays open for the next
+  // photo until "Close". Returns false if the camera could not be opened.
+  async function openCamera(onShot) {
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false,
+      });
+    } catch (err) {
+      return false;
+    }
+    const el = document.createElement('div');
+    el.className = 'cam-overlay';
+    el.innerHTML = `
+      <video playsinline muted autoplay></video>
+      <div class="cam-flash"></div>
+      <div class="cam-hint">Point at the screen or slide and tap the button — each photo is added to the session right away.</div>
+      <div class="cam-bar">
+        <button class="cam-close" type="button">✕ Close</button>
+        <button class="cam-shutter" type="button" aria-label="Take photo"></button>
+        <span class="cam-count"></span>
+      </div>`;
+    document.body.appendChild(el);
+    const video = el.querySelector('video');
+    video.srcObject = stream;
+    await video.play().catch(() => {});
+    let count = 0;
+    const close = () => {
+      stream.getTracks().forEach(t => t.stop());
+      el.remove();
+    };
+    el.querySelector('.cam-close').addEventListener('click', close);
+    el.querySelector('.cam-shutter').addEventListener('click', () => {
+      if (!video.videoWidth) return;
+      const scale = Math.min(1, 2000 / Math.max(video.videoWidth, video.videoHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(video.videoWidth * scale);
+      c.height = Math.round(video.videoHeight * scale);
+      c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+      c.toBlob((blob) => { if (blob) onShot(blob); }, 'image/jpeg', 0.85);
+      count += 1;
+      el.querySelector('.cam-count').textContent = `${count} sent ✓`;
+      const flash = el.querySelector('.cam-flash');
+      flash.classList.remove('on');
+      void flash.offsetWidth; // restart the animation
+      flash.classList.add('on');
+    });
+    return true;
+  }
+
   async function shrink(file) {
     if (!file || file.size < 1.5 * 1024 * 1024) return file;
     try {
@@ -119,5 +185,5 @@ const ScreenReader = (() => {
       ${r.id ? `<p class="small muted" style="margin-top:10px">Saved to <a href="/copilot/history?id=${r.id}" target="_blank">history</a>.</p>` : ''}`;
   }
 
-  return { canCaptureScreen, frameFromTrack, captureOnce, pickImage, shrink, preview, analyze, resultHtml };
+  return { canCaptureScreen, canUseCamera, frameFromTrack, captureOnce, pickImage, pickImages, openCamera, shrink, preview, analyze, resultHtml };
 })();
