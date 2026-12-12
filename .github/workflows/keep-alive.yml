@@ -1,0 +1,25 @@
+# Keeps the Sales Copilot alive: once a day it wakes the Render server and
+# makes it query Supabase, so the free Supabase project is never paused for
+# inactivity (which put the copilot in demo mode and lost the saved API key).
+# Does not touch the TikTok game.
+name: Keep-alive (Sales Copilot)
+
+on:
+  schedule:
+    - cron: '17 3 * * *'   # every day, 03:17 UTC (10:17 Bangkok)
+  workflow_dispatch: {}    # "Run workflow" button for a manual test
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake the server and touch the database
+        run: |
+          # Render's free plan can take ~1 min to wake up: retry for a while
+          for i in 1 2 3 4 5 6; do
+            out=$(curl -s --max-time 90 https://sales-copilot-bmg8.onrender.com/api/copilot/health || true)
+            echo "Try $i: $out"
+            case "$out" in *'"db":"ok"'*) echo "OK"; exit 0;; esac
+            sleep 30
+          done
+          echo "Database did not answer"; exit 1
