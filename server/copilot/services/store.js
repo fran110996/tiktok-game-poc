@@ -256,4 +256,17 @@ async function status() {
   return { mode: await getMode() };
 }
 
-module.exports = { list, get, insert, update, remove, removeWhere, status, nowIso };
+// Real query to the database (used by the daily keep-alive ping, so the
+// free Supabase project never counts as inactive and gets paused).
+async function ping() {
+  if ((await getMode()) !== 'supabase') return { mode: 'local', ok: false };
+  try {
+    const { error } = await supabase.from('copilot_settings').select('id').limit(1);
+    if (error) throw new Error(error.message);
+    return { mode: 'supabase', ok: true };
+  } catch (err) {
+    return { mode: 'supabase', ok: false };
+  }
+}
+
+module.exports = { list, get, insert, update, remove, removeWhere, status, ping, nowIso };

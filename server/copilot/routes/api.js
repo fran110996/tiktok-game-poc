@@ -53,6 +53,12 @@ router.post('/auth/login', handle(async (req, res) => {
   return { ok: true, guest: true };
 }));
 
+// Public keep-alive (daily GitHub Action): wakes the server and touches the DB
+router.get('/health', handle(async () => {
+  const db = await store.ping();
+  return { ok: true, db: db.ok ? 'ok' : 'unreachable' };
+}));
+
 router.post('/auth/logout', (req, res) => {
   auth.clearSessionCookie(res);
   res.json({ ok: true });
