@@ -37,6 +37,7 @@ function mount(app, io) {
   live.attach(nsp);
 
   store.status().catch(() => {});
+  require('./services/passes').load().catch(() => {});
   keys.load().then(() => {
     if (keys.isDemo()) console.log('[Copilot] No OpenAI API key → DEMO MODE (example answers). Add a key in /copilot/settings');
   }).catch(() => {});

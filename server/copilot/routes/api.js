@@ -15,6 +15,7 @@ const store = require('../services/store');
 const ai = require('../services/openai');
 const keys = require('../services/keys');
 const live = require('../services/live');
+const passes = require('../services/passes');
 const { generateReply, readScreen, CHANNELS } = require('../services/reply');
 const { ALLOWED_EXT, extractText } = require('../services/documents');
 const { LANGUAGES } = require('../services/languages');
@@ -35,9 +36,21 @@ router.post('/auth/login', handle(async (req, res) => {
   const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',').pop().trim();
   if (auth.rateLimited(ip)) throw httpError(429, 'Too many attempts. Try again in 15 minutes.');
   const { email, password } = req.body || {};
-  if (!auth.checkCredentials(email, password)) throw httpError(401, 'Wrong email or password');
-  auth.setSessionCookie(req, res, config.userId);
-  return { ok: true };
+  if (auth.checkCredentials(email, password)) {
+    auth.setSessionCookie(req, res, config.userId);
+    return { ok: true };
+  }
+  // Guest pass (username + password created by the owner)
+  let pass = null;
+  try {
+    pass = await passes.login(email, password);
+  } catch (err) {
+    if (err.status) throw httpError(err.status, err.message);
+    throw httpError(503, 'Could not check the guest pass right now. Please try again in a minute.');
+  }
+  if (!pass) throw httpError(401, 'Wrong username or password');
+  auth.setSessionCookie(req, res, passes.guestUserId(pass), new Date(pass.expires_at).getTime());
+  return { ok: true, guest: true };
 }));
 
 router.post('/auth/logout', (req, res) => {
@@ -47,7 +60,51 @@ router.post('/auth/logout', (req, res) => {
 
 router.use(auth.requireApiAuth);
 
-router.get('/auth/me', handle(async (req) => ({ email: config.userEmail, user_id: req.copilotUser.userId })));
+router.get('/auth/me', handle(async (req) => {
+  if (!req.copilotUser.guest) return { email: config.userEmail, user_id: req.copilotUser.userId, guest: false };
+  const p = passes.get(req.copilotUser.userId);
+  return {
+    guest: true,
+    email: p ? p.username : 'Guest',
+    label: p?.label || '',
+    hours: p?.hours || null,
+    expires_at: p?.expires_at || null,
+    photos_per_hour: passes.PHOTOS_PER_HOUR,
+  };
+}));
+
+// Guests only get the live session and the photo reader. Everything else
+// (history, contacts, documents, settings, reply assistant…) is owner-only.
+const GUEST_ALLOWED = [
+  ['GET', /^\/auth\/me$/],
+  ['GET', /^\/meta$/],
+  ['POST', /^\/sessions$/],
+  ['GET', /^\/sessions\/[^/]+$/],
+  ['POST', /^\/sessions\/[^/]+\/(audio|analyze|stop)$/],
+  ['PUT', /^\/sessions\/[^/]+\/languages$/],
+  ['PUT', /^\/sessions\/[^/]+\/lines\/[^/]+$/],
+  ['POST', /^\/read-screen$/],
+  ['POST', /^\/tts$/],
+];
+router.use((req, res, next) => {
+  if (!req.copilotUser.guest) return next();
+  if (GUEST_ALLOWED.some(([m, re]) => m === req.method && re.test(req.path))) return next();
+  res.status(403).json({ error: 'Not available with a guest pass' });
+});
+
+// ---------------------------------------------------------------
+// Guest passes (owner only — guests are stopped above)
+// ---------------------------------------------------------------
+router.get('/passes', handle(async () => passes.list()));
+router.post('/passes', handle(async (req) => {
+  try {
+    return await passes.create({ hours: req.body?.hours, label: req.body?.label });
+  } catch (err) {
+    throw httpError(err.status || 500, err.message);
+  }
+}));
+router.delete('/passes/expired', handle(async () => ({ ok: true, removed: await passes.removeExpired() })));
+router.delete('/passes/:id', handle(async (req) => ({ ok: await passes.remove(req.params.id) })));
 
 router.get('/meta', handle(async () => ({
   languages: LANGUAGES,
@@ -149,12 +206,19 @@ router.get('/sessions', handle(async (req) => {
 router.get('/sessions/:id', handle(async (req) => {
   const s = live.get(req.params.id, uid(req));
   if (s) return live.snapshot(s);
+  if (req.copilotUser.guest) throw httpError(404, 'This session has ended');
   const row = await store.get('copilot_sessions', uid(req), req.params.id);
   if (!row) throw httpError(404, 'Not found');
   return { ...row, live: false };
 }));
 
 router.post('/sessions', handle(async (req) => {
+  if (req.copilotUser.guest) {
+    // One live session per guest pass: a new Start ends the previous one
+    for (const old of live.forUser(uid(req))) await live.stop(old).catch(() => {});
+    const body = { ...(req.body || {}), context_id: null, contact_id: null, document_ids: [] };
+    return live.start(uid(req), body);
+  }
   return live.start(uid(req), req.body || {});
 }));
 
@@ -213,7 +277,10 @@ router.post('/sessions/:id/analyze', handle(async (req) => {
 router.post('/sessions/:id/stop', handle(async (req) => {
   const s = live.get(req.params.id, uid(req));
   if (!s) throw httpError(404, 'Session is not live');
-  return live.stop(s);
+  const out = await live.stop(s);
+  // Guests: nothing is kept after Stop (the summary is only shown once)
+  if (req.copilotUser.guest) await store.remove('copilot_sessions', uid(req), s.id).catch(() => {});
+  return out;
 }));
 
 router.put('/sessions/:id', handle(async (req) => {
@@ -245,6 +312,9 @@ router.post('/read-screen', (req, res, next) => {
 }, handle(async (req) => {
   if (!req.file) throw httpError(400, 'No image uploaded');
   if (!/^image\/(png|jpe?g|webp|gif)$/i.test(req.file.mimetype)) throw httpError(400, 'Use a PNG, JPG, WEBP or GIF image');
+  if (req.copilotUser.guest) {
+    try { passes.takePhoto(uid(req)); } catch (err) { throw httpError(err.status || 429, err.message); }
+  }
   let docIds = [];
   try { docIds = JSON.parse(req.body.document_ids || '[]'); } catch (err) { docIds = []; }
 
@@ -271,6 +341,11 @@ router.post('/read-screen', (req, res, next) => {
       reply_language: req.body.reply_language || 'auto',
       document_ids: Array.isArray(docIds) ? docIds : [],
     });
+    if (req.copilotUser.guest && result.id) {
+      // Guests: the result is not kept in a history
+      await store.remove('copilot_sessions', uid(req), result.id).catch(() => {});
+      result.id = null;
+    }
     if (item) live.finishScreen(s, item, result);
     return item ? { ...result, screen_id: item.id } : result;
   } catch (err) {

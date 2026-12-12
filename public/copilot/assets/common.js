@@ -16,6 +16,10 @@ const Copilot = (() => {
     { href: '/copilot/library', key: 'library', icon: '❏', label: 'Context & documents' },
     { href: '/copilot/help', key: 'help', icon: '?', label: 'Beginner guide' },
     { href: '/copilot/settings', key: 'settings', icon: '⚙', label: 'Settings' },
+    { href: '/copilot/passes', key: 'passes', icon: '🎟', label: 'Guest passes' },
+  ];
+  const GUEST_NAV = [
+    { href: '/copilot/session', key: 'session', icon: '●', label: 'Live session' },
   ];
 
   // ---------------------------------------------------------------
@@ -168,14 +172,59 @@ const Copilot = (() => {
   // ---------------------------------------------------------------
   // Shell
   // ---------------------------------------------------------------
+  // Who is signed in: the owner, or a guest pass (limited time, live session only)
+  let mePromise = null;
+  function me() {
+    if (!mePromise) mePromise = api('/auth/me');
+    return mePromise;
+  }
+
+  function fmtLeft(sec) {
+    if (sec <= 0) return '0m';
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    return h ? `${h}h ${String(m).padStart(2, '0')}m` : (sec < 60 ? `${sec}s` : `${m}m`);
+  }
+
+  // Guest: time-left bar on every page; signs out when the time is over
+  function guestBar(info) {
+    document.body.classList.add('is-guest');
+    const main = document.querySelector('.main');
+    if (!main || !info.expires_at) return;
+    main.insertAdjacentHTML('afterbegin', `<div class="guest-bar" id="guest-bar">🎟 Guest pass · <b id="guest-left"></b> left</div>`);
+    const end = new Date(info.expires_at).getTime();
+    let warned = false;
+    const tick = async () => {
+      const sec = Math.round((end - Date.now()) / 1000);
+      document.getElementById('guest-left').textContent = fmtLeft(sec);
+      document.getElementById('guest-bar').classList.toggle('low', sec <= 10 * 60);
+      if (sec <= 10 * 60 && sec > 0 && !warned) {
+        warned = true;
+        toast('Your guest pass ends in less than 10 minutes.', 'error');
+      }
+      if (sec <= 0) {
+        clearInterval(t);
+        await api('/auth/logout', { method: 'POST' }).catch(() => {});
+        location.href = '/copilot/login?ended=1';
+      }
+    };
+    const t = setInterval(tick, 1000);
+    tick();
+  }
+
   async function init(active) {
     const nav = document.getElementById('nav');
+    let info = { guest: false };
+    try { info = await me(); } catch (err) { /* 401 → login redirect */ }
+    const guest = Boolean(info.guest);
+    const items = guest ? GUEST_NAV : NAV;
+    if (guest) guestBar(info);
     if (nav) {
       nav.innerHTML = `
         <div class="brand"><div class="brand-mark">SC</div><div>SALES COPILOT<small>Your meeting & reply assistant</small></div>
           <button class="btn-ghost btn-sm menu-toggle" id="menu-toggle" aria-label="Menu">☰</button></div>
         <div class="nav-links">
-        ${NAV.map(n => n.sep ? '<div class="nav-sep"></div>' : `<a class="nav-link ${n.key === active ? 'active' : ''}" href="${n.href}"><span class="nav-icon">${n.icon}</span>${n.label}</a>`).join('')}
+        ${items.map(n => n.sep ? '<div class="nav-sep"></div>' : `<a class="nav-link ${n.key === active ? 'active' : ''}" href="${n.href}"><span class="nav-icon">${n.icon}</span>${n.label}</a>`).join('')}
         </div>
         <div class="sidebar-footer"><div id="nav-user"></div><button class="btn-ghost btn-sm" id="logout-btn">Log out</button></div>`;
       document.getElementById('menu-toggle').addEventListener('click', () => nav.classList.toggle('open'));
@@ -183,8 +232,9 @@ const Copilot = (() => {
         await api('/auth/logout', { method: 'POST' }).catch(() => {});
         location.href = '/copilot/login';
       });
-      api('/auth/me').then(me => { document.getElementById('nav-user').textContent = me.email; }).catch(() => {});
+      document.getElementById('nav-user').textContent = info.email || '';
     }
+    if (guest) return; // no morning summary / owner notices for guests
 
     // Morning summary: first open of the day starts a run. The server decides
     // (its day is in COPILOT_TIMEZONE), so every page asks; it is a cheap check.
@@ -204,5 +254,5 @@ const Copilot = (() => {
     }).catch(() => {});
   }
 
-  return { api, esc, $, $$, toast, copyText, fmtDateTime, fmtDate, fmtTime, hostname, sourcesHtml, uncertainTag, uncertainNote, pref, meta, fillLanguages, modal, init };
+  return { api, esc, $, $$, toast, copyText, fmtDateTime, fmtDate, fmtTime, hostname, sourcesHtml, uncertainTag, uncertainNote, pref, meta, fillLanguages, modal, init, me, fmtLeft };
 })();

@@ -143,6 +143,11 @@ class LiveSessions {
     return s && s.userId === userId ? s : null;
   }
 
+  // Live sessions of one user (guest passes: end them when the pass ends)
+  forUser(userId) {
+    return [...this.sessions.values()].filter(s => s.userId === userId);
+  }
+
   snapshot(s) {
     return {
       id: s.id,

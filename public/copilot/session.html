@@ -72,11 +72,11 @@
             <label for="title">Title (optional)</label>
             <input type="text" id="title" placeholder="e.g. Lunch with ACME" />
           </div>
-          <div class="field">
+          <div class="field owner-only">
             <label for="contact-select">Contact (optional)</label>
             <select id="contact-select"><option value="">— None —</option></select>
           </div>
-          <div class="field">
+          <div class="field owner-only">
             <label for="context-select">Context profile / playbook</label>
             <select id="context-select"><option value="">— None —</option></select>
           </div>
@@ -84,7 +84,7 @@
             <label for="context-text">Context for this session (edit freely)</label>
             <textarea id="context-text" rows="5" placeholder="Who I am, my company, products, goals, tone…"></textarea>
           </div>
-          <div class="field">
+          <div class="field owner-only">
             <label>Documents to include</label>
             <div id="doc-checks" class="stack small"><span class="muted">Loading…</span></div>
           </div>
@@ -165,10 +165,10 @@
     <!-- ============ ENDED ============ -->
     <section id="ended-view" class="hidden">
       <div class="card">
-        <h2>Session saved</h2>
+        <h2 id="ended-title">Session saved</h2>
         <div id="ended-summary"><span class="spinner"></span> Writing the summary…</div>
         <div class="row" style="margin-top:14px">
-          <a class="btn btn-primary" id="ended-open" href="/copilot/history">Open in history</a>
+          <a class="btn btn-primary owner-only" id="ended-open" href="/copilot/history">Open in history</a>
           <a class="btn btn-ghost" href="/copilot/session">Start another session</a>
         </div>
       </div>

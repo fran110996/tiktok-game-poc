@@ -5,6 +5,7 @@
 
 const crypto = require('crypto');
 const config = require('../config');
+const passes = require('./passes');
 
 const COOKIE_NAME = 'copilot_session';
 const loginAttempts = new Map(); // ip → { count, first }
@@ -46,8 +47,8 @@ function rateLimited(ip) {
   return entry.count > 10;
 }
 
-function createToken(userId) {
-  const expires = Date.now() + config.sessionDays * 24 * 60 * 60 * 1000;
+function createToken(userId, expiresAt) {
+  const expires = expiresAt || Date.now() + config.sessionDays * 24 * 60 * 60 * 1000;
   const payload = Buffer.from(JSON.stringify({ u: userId, e: expires })).toString('base64url');
   return `${payload}.${sign(payload)}`;
 }
@@ -59,7 +60,9 @@ function verifyToken(token) {
   try {
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
     if (!data.e || data.e < Date.now()) return null;
-    return { userId: data.u };
+    // Guest pass: also check it was not deleted / has not ended
+    if (!passes.isValidGuest(data.u)) return null;
+    return { userId: data.u, guest: passes.isGuestId(data.u) };
   } catch (err) {
     return null;
   }
@@ -82,13 +85,13 @@ function userFromCookieHeader(header) {
   return verifyToken(parseCookies(header)[COOKIE_NAME]);
 }
 
-function setSessionCookie(req, res, userId) {
+function setSessionCookie(req, res, userId, expiresAt) {
   const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
-  res.cookie(COOKIE_NAME, createToken(userId), {
+  res.cookie(COOKIE_NAME, createToken(userId, expiresAt), {
     httpOnly: true,
     sameSite: 'lax',
     secure,
-    maxAge: config.sessionDays * 24 * 60 * 60 * 1000,
+    maxAge: expiresAt ? Math.max(0, expiresAt - Date.now()) : config.sessionDays * 24 * 60 * 60 * 1000,
     path: '/',
   });
 }

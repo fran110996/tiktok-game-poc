@@ -111,4 +111,4 @@ setInterval(() => {
     .finally(() => { retrying = false; });
 }, RETRY_MS).unref();
 
-module.exports = { load, getKey, isDemo, status, save, test, isLoaded: () => loaded };
+module.exports = { load, getKey, isDemo, status, save, test, encrypt, decrypt, isLoaded: () => loaded };

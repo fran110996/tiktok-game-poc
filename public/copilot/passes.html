@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Guest passes — Sales Copilot</title>
+  <link rel="stylesheet" href="/copilot/assets/copilot.css" />
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="nav"></aside>
+  <main class="main">
+    <div class="page-head">
+      <div>
+        <h1>Guest passes</h1>
+        <p>Sell time-limited access. Each pass is a new username and password. Guests use your OpenAI key, only see the live session and the photo reader, and nothing they do is kept after the pass ends.</p>
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+      <section class="card">
+        <h2>Create a pass</h2>
+        <div class="field">
+          <label>How long?</label>
+          <div class="row" id="hour-picks">
+            <button class="btn-ghost" data-hours="1">1 hour</button>
+            <button class="btn-ghost" data-hours="3">3 hours</button>
+            <button class="btn-ghost" data-hours="6">6 hours</button>
+            <span class="small muted">or</span>
+            <input type="number" id="hours" min="0.25" max="24" step="0.25" value="1" style="width:90px" /> <span class="small muted">hours</span>
+          </div>
+          <div class="small muted" style="margin-top:4px">The time starts when the customer signs in for the first time.</div>
+        </div>
+        <div class="field">
+          <label for="label">Customer (optional, only you see it)</label>
+          <input type="text" id="label" placeholder="e.g. Khun Nok · LINE @nok123" maxlength="120" />
+        </div>
+        <button class="btn-primary btn-lg" id="create-btn" style="width:100%;justify-content:center">🎟 Create pass</button>
+        <div id="created" class="hidden" style="margin-top:14px">
+          <div class="section-label">Send this to the customer (LINE, email…)</div>
+          <div class="subcard pass-msg" id="created-msg"></div>
+          <button class="btn-primary btn-sm" data-copy-target="#created-msg" style="margin-top:8px">Copy message</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>How it works</h2>
+        <ol class="small" style="padding-left:18px;line-height:1.7">
+          <li>The customer pays you (PromptPay, bank transfer…).</li>
+          <li>Create a pass here and send them the message.</li>
+          <li>They open the link, sign in, tap <b>Start</b> and allow the microphone. A bar at the top shows the time left.</li>
+          <li>When the time is over they are signed out automatically, and their sessions are deleted.</li>
+        </ol>
+        <p class="small muted">Limits per pass: one live session at a time, <span id="photo-limit">30</span> photos per hour. Deleting a pass signs the customer out right away.</p>
+      </section>
+    </div>
+
+    <section class="card" style="margin-top:16px">
+      <div class="row between">
+        <h2 style="margin:0">Passes</h2>
+        <button class="btn-ghost btn-sm" id="clear-expired">Delete ended passes</button>
+      </div>
+      <div id="pass-list" style="margin-top:10px"><span class="spinner"></span></div>
+    </section>
+  </main>
+</div>
+<script src="/copilot/assets/common.js"></script>
+<script src="/copilot/assets/passes.js"></script>
+</body>
+</html>

@@ -22,6 +22,7 @@ const PAGES = {
   '/monitor': 'monitor.html',
   '/help': 'help.html',
   '/settings': 'settings.html',
+  '/passes': 'passes.html',
 };
 
 const router = express.Router({ strict: false });
@@ -34,6 +35,12 @@ router.get('/login', (req, res) => {
 });
 
 router.use(auth.requirePageAuth);
+
+// Guest passes only get the live session page
+router.use((req, res, next) => {
+  if (req.copilotUser.guest && req.path.replace(/\/+$/, '') !== '/session') return res.redirect('/copilot/session');
+  next();
+});
 
 router.get(Object.keys(PAGES), (req, res) => {
   res.set('Cache-Control', 'no-store');

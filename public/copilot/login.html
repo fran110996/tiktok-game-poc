@@ -11,18 +11,20 @@
     <form class="card login-card" id="login-form">
       <div class="brand"><div class="brand-mark">SC</div><div>SALES COPILOT</div></div>
       <div class="field">
-        <label for="email">Email</label>
-        <input type="email" id="email" autocomplete="username" required autofocus />
+        <label for="email">Email or username</label>
+        <input type="text" id="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required autofocus />
       </div>
       <div class="field">
         <label for="password">Password</label>
         <input type="password" id="password" autocomplete="current-password" required />
       </div>
+      <div id="login-ended" class="notice hidden">Your guest pass has ended. Thank you for using Sales Copilot!</div>
       <div id="login-error" class="notice error hidden"></div>
       <button class="btn-primary btn-lg" style="width:100%;justify-content:center" type="submit" id="login-btn">Sign in</button>
     </form>
   </div>
   <script>
+    if (new URLSearchParams(location.search).get('ended')) document.getElementById('login-ended').classList.remove('hidden');
     document.getElementById('login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = document.getElementById('login-btn');
@@ -38,7 +40,8 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Sign in failed');
-        const next = new URLSearchParams(location.search).get('next') || '/copilot';
+        let next = new URLSearchParams(location.search).get('next') || '/copilot';
+        if (data.guest && !/^\/copilot\/session(\?|$)/.test(next)) next = '/copilot/session';
         // Only allow same-site copilot paths as redirect targets
         location.href = /^\/copilot(\/|$|\?)/.test(next) ? next : '/copilot';
       } catch (err) {

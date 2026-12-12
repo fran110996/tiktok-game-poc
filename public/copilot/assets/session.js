@@ -632,8 +632,10 @@
     if (document.visibilityState === 'visible' && state.session && state.recorders.length) keepAwake();
   });
 
+  const isGuest = () => document.body.classList.contains('is-guest');
+
   async function stop() {
-    if (!confirm('Stop and save this session?')) return;
+    if (!confirm(isGuest() ? 'Stop this session? (Your guest pass time keeps running.)' : 'Stop and save this session?')) return;
     $('#stop-btn').disabled = true;
     stopCapture();
     if (state.wakeLock) state.wakeLock.release().catch(() => {});
@@ -644,12 +646,13 @@
     $('#live-view').classList.add('hidden');
     $('#ended-view').classList.remove('hidden');
     $('#ended-open').href = `/copilot/history?id=${state.session.id}`;
+    if (isGuest()) $('#ended-title').textContent = 'Session ended — summary (not saved, copy it if you need it)';
     try {
       const res = await api(`/sessions/${state.session.id}/stop`, { method: 'POST' });
       const f = res.summaries?.final;
       $('#ended-summary').innerHTML = f
         ? `<p>${esc(f.summary)}</p>${f.next_steps?.length ? `<div class="section-label">Next steps</div><ul class="qlist">${f.next_steps.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}`
-        : '<p class="muted">Session saved (no summary — the transcript was empty or the AI was unavailable).</p>';
+        : `<p class="muted">${isGuest() ? 'Session ended' : 'Session saved'} (no summary — the transcript was empty or the AI was unavailable).</p>`;
     } catch (err) {
       $('#ended-summary').innerHTML = `<p class="notice error">${esc(err.message)}</p>`;
     }
@@ -663,6 +666,8 @@
     try {
       s = await api(`/sessions/${id}`);
     } catch (err) {
+      // Guests: an ended session is gone → back to a fresh start screen
+      if ((await Copilot.me().catch(() => ({}))).guest) { location.href = '/copilot/session'; return; }
       return toast(err.message, 'error');
     }
     if (!s.live) {
